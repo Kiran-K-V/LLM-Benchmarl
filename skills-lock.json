@@ -1,0 +1,11 @@
+{
+  "version": 1,
+  "skills": {
+    "netra-best-practices": {
+      "source": "keyvaluesoftwaresystems/netra-skills",
+      "sourceType": "github",
+      "skillPath": "skills/netra-best-practices/SKILL.md",
+      "computedHash": "360db98b2153e85389e385f65cc89fa51074a8ca313d89626317bbb81620ff21"
+    }
+  }
+}
