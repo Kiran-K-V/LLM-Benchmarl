@@ -20,11 +20,10 @@ import time
 import logging
 from typing import Any
 
-from openai import OpenAI
 from netra.decorators import workflow, task
 
-from app.config import get_settings
 from app.services.flight_data import search_flights, rank_flights
+from app.services.llm_client import chat_completion
 
 logger = logging.getLogger(__name__)
 
@@ -100,16 +99,15 @@ Be concise but thorough. Use ₹ for prices. Format nicely with bullet points.\
 
 
 @task(name="parse-user-intent")
-def _parse_intent(client: OpenAI, model_id: str, user_input: str) -> dict:
+def _parse_intent(model_id: str, user_input: str) -> dict:
     """Stage 1: LLM call to extract structured travel params."""
-    response = client.chat.completions.create(
-        model=model_id,
-        messages=[
+    raw = chat_completion(
+        model_id,
+        [
             {"role": "system", "content": PARSE_SYSTEM_PROMPT},
             {"role": "user", "content": user_input},
-        ]
+        ],
     )
-    raw = response.choices[0].message.content or "{}"
     raw = raw.strip()
     if raw.startswith("```"):
         raw = raw.split("\n", 1)[-1].rsplit("```", 1)[0].strip()
@@ -138,11 +136,11 @@ def _rank(search_result: str, params: dict) -> str:
 
 
 @task(name="generate-recommendation")
-def _recommend(client: OpenAI, model_id: str, user_input: str, ranked_json: str) -> str:
+def _recommend(model_id: str, user_input: str, ranked_json: str) -> str:
     """Stage 4: LLM call to produce final human-readable recommendation."""
-    response = client.chat.completions.create(
-        model=model_id,
-        messages=[
+    return chat_completion(
+        model_id,
+        [
             {"role": "system", "content": RECOMMEND_SYSTEM_PROMPT},
             {
                 "role": "user",
@@ -153,7 +151,6 @@ def _recommend(client: OpenAI, model_id: str, user_input: str, ranked_json: str)
             },
         ],
     )
-    return response.choices[0].message.content or ""
 
 
 @workflow(name="flight-search-agent")
@@ -165,15 +162,13 @@ def run_flight_agent(input_text: str, model_id: str) -> str:
     """
     global _last_workflow_graph
 
-    settings = get_settings()
-    client = OpenAI(api_key=settings.OPENAI_API_KEY)
     stages: list[dict] = []
     pipeline_start = time.time()
 
     # --- Stage 1: Parse Intent (LLM) ---
     t0 = time.time()
     try:
-        params = _parse_intent(client, model_id, input_text)
+        params = _parse_intent(model_id, input_text)
         stages.append(_make_stage_entry(
             1, "Parse User Intent", "llm",
             input_text, params,
@@ -212,7 +207,7 @@ def run_flight_agent(input_text: str, model_id: str) -> str:
 
     # --- Stage 4: Generate Recommendation (LLM) ---
     t0 = time.time()
-    recommendation = _recommend(client, model_id, input_text, ranked_result)
+    recommendation = _recommend(model_id, input_text, ranked_result)
     stages.append(_make_stage_entry(
         4, "Generate Recommendation", "llm",
         "ranked flights + user request",

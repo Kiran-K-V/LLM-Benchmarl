@@ -1,11 +1,11 @@
 import os
 import re
 import logging
-import httpx
-from openai import OpenAI
+
 from netra import Netra
 from netra.instrumentation.instruments import InstrumentSet
 from app.config import get_settings
+from app.services.llm_client import make_simple_task
 
 logger = logging.getLogger(__name__)
 
@@ -13,7 +13,7 @@ _netra_initialized = False
 
 
 def init_netra():
-    """Initialize Netra SDK once at startup. Must be called before OpenAI usage."""
+    """Initialize Netra SDK once at startup. Must be called before any LLM usage."""
     global _netra_initialized
     if _netra_initialized:
         return
@@ -27,24 +27,19 @@ def init_netra():
         environment="benchmark",
         headers=f"x-api-key={settings.NETRA_API_KEY}",
         trace_content=True,
-        instruments={InstrumentSet.OPENAI},
+        instruments={
+            InstrumentSet.OPENAI,
+            InstrumentSet.ANTHROPIC,
+            InstrumentSet.GOOGLE_GENERATIVEAI,
+        },
     )
     _netra_initialized = True
     logger.info("Netra SDK initialized with OTLP endpoint: %s", settings.NETRA_OTLP_ENDPOINT)
 
 
 def _make_task(model_id: str):
-    """Create a task function that calls OpenAI with the given model."""
-    settings = get_settings()
-    client = OpenAI(api_key=settings.OPENAI_API_KEY)
-
-    def task(input_text):
-        response = client.chat.completions.create(
-            model=model_id,
-            messages=[{"role": "user", "content": str(input_text)}],
-        )
-        return response.choices[0].message.content
-    return task
+    """Create a task function that calls the appropriate LLM provider."""
+    return make_simple_task(model_id)
 
 
 def run_evaluation(model_id: str, dataset_id: str) -> dict:

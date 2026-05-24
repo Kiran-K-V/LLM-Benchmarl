@@ -25,7 +25,7 @@ type EvalStep = "idle" | "triggering" | "polling" | "completed" | "failed";
 const PROVIDER_LABELS: Record<string, { label: string; color: string }> = {
   openai: { label: "OpenAI", color: "text-accent-green" },
   anthropic: { label: "Anthropic", color: "text-accent-amber" },
-  google: { label: "Google", color: "text-accent-blue" },
+  google: { label: "Google Gemini", color: "text-blue-400" },
 };
 
 interface ModelEvalModalProps {

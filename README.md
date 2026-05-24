@@ -1,6 +1,6 @@
 # LLM Regression Guard
 
-A professional benchmarking tool that runs a fixed workflow against OpenAI models via Netra evaluation, fetches results, and lets you compare model performance over time.
+A professional benchmarking tool that runs a fixed workflow against **OpenAI, Anthropic, and Google Gemini** models via Netra evaluation, fetches results, and lets you compare model performance over time.
 
 **Core question: did the new model actually get better?**
 
@@ -8,6 +8,8 @@ A professional benchmarking tool that runs a fixed workflow against OpenAI model
 
 - **Frontend**: Next.js 14 (App Router) with Tailwind CSS, Recharts
 - **Backend**: FastAPI with httpx, supabase-py
+- **LLM Providers**: OpenAI, Anthropic Claude, Google Gemini
+- **Observability**: Netra SDK (auto-instruments all three providers)
 - **Database**: Supabase (hosted Postgres)
 - **Orchestration**: Docker Compose
 
@@ -21,6 +23,8 @@ cp .env.example .env
 # - NEXT_PUBLIC_SUPABASE_URL
 # - NEXT_PUBLIC_SUPABASE_ANON_KEY
 # - OPENAI_API_KEY
+# - ANTHROPIC_API_KEY
+# - GOOGLE_API_KEY
 # - NETRA_API_KEY
 ```
 
@@ -61,4 +65,13 @@ The Supabase migration SQL is at `supabase/migrations/001_initial_schema.sql`. A
 | Compare | `/compare` | Diff baseline vs challenger with verdict |
 | Baselines | `/baselines` | Manage saved baselines |
 | History | `/history` | All runs with filters and family timeline |
-# LLM-Benchmarl
+
+## Supported Providers
+
+| Provider | Models | Tracing |
+|----------|--------|---------|
+| OpenAI | GPT-4o, GPT-4, o1, o3, o4 | `InstrumentSet.OPENAI` |
+| Anthropic | Claude 3.5, Claude 3 Opus/Sonnet/Haiku | `InstrumentSet.ANTHROPIC` |
+| Google | Gemini 2.5, Gemini 2.0, Gemini 1.5 | `InstrumentSet.GOOGLE_GENERATIVEAI` |
+
+All providers are auto-instrumented by Netra — every LLM call is captured as a span with prompt, completion, token usage, latency, and cost metadata.

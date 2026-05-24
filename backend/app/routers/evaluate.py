@@ -1,6 +1,7 @@
 import logging
 import time
 
+import httpx
 from fastapi import APIRouter, HTTPException, BackgroundTasks
 from app.schemas import EvaluateRequest
 from app.services.netra import run_evaluation, run_workflow_evaluation, parse_results
@@ -12,8 +13,9 @@ from app.config import get_settings
 logger = logging.getLogger(__name__)
 router = APIRouter()
 
-POLL_INTERVAL_SEC = 3
-MAX_POLL_ATTEMPTS = 60
+INITIAL_POLL_INTERVAL_SEC = 2
+MAX_POLL_INTERVAL_SEC = 10
+MAX_POLL_DURATION_SEC = 180
 
 
 def _run_evaluation_background(run_id: str, model_id: str, dataset_id: str, workflow_type: str | None = None):
@@ -44,13 +46,14 @@ def _run_evaluation_background(run_id: str, model_id: str, dataset_id: str, work
 
 
 def _poll_and_save_results(run_id: str, netra_run_id: str):
-    """Synchronously poll Netra for evaluation results and save to DB."""
-    import httpx
+    """Poll Netra for evaluation results with exponential backoff, reusing a single HTTP client."""
     settings = get_settings()
+    deadline = time.monotonic() + MAX_POLL_DURATION_SEC
+    interval = INITIAL_POLL_INTERVAL_SEC
 
-    for attempt in range(MAX_POLL_ATTEMPTS):
-        try:
-            with httpx.Client(timeout=30.0) as client:
+    with httpx.Client(timeout=30.0, http2=True) as client:
+        while time.monotonic() < deadline:
+            try:
                 resp = client.get(
                     f"{settings.NETRA_BASE_URL}/evaluations/run/{netra_run_id}",
                     headers={"x-api-key": settings.NETRA_API_KEY},
@@ -58,21 +61,22 @@ def _poll_and_save_results(run_id: str, netra_run_id: str):
                 resp.raise_for_status()
                 netra_resp = resp.json()
 
-            parsed = parse_results(netra_resp)
+                parsed = parse_results(netra_resp)
 
-            if parsed["status"] == "completed" and parsed.get("evaluation_status") == "completed":
-                save_results(run_id, parsed["summary"], parsed["raw_response"])
-                save_evaluator_results(run_id, parsed["evaluators"])
-                update_run(run_id, {
-                    "status": "completed",
-                    "netra_redirect_url": parsed.get("redirect_url", ""),
-                })
-                return
+                if parsed["status"] == "completed" and parsed.get("evaluation_status") == "completed":
+                    save_results(run_id, parsed["summary"], parsed["raw_response"])
+                    save_evaluator_results(run_id, parsed["evaluators"])
+                    update_run(run_id, {
+                        "status": "completed",
+                        "netra_redirect_url": parsed.get("redirect_url", ""),
+                    })
+                    return
 
-        except Exception:
-            logger.warning("Poll attempt %d failed for run=%s", attempt + 1, run_id, exc_info=True)
+            except Exception:
+                logger.warning("Poll failed for run=%s, retrying in %ds", run_id, interval)
 
-        time.sleep(POLL_INTERVAL_SEC)
+            time.sleep(interval)
+            interval = min(interval * 1.5, MAX_POLL_INTERVAL_SEC)
 
     logger.error("Polling timed out for run=%s netra_run_id=%s", run_id, netra_run_id)
     update_run(run_id, {"status": "failed"})

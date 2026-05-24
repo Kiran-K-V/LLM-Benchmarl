@@ -23,7 +23,7 @@ const INITIAL_PER_PROVIDER = 8;
 const PROVIDER_META: Record<string, { label: string; accent: string; tagBg: string }> = {
   openai: { label: "OpenAI", accent: "text-accent-green", tagBg: "bg-accent-green/10 text-accent-green" },
   anthropic: { label: "Anthropic", accent: "text-accent-amber", tagBg: "bg-accent-amber/10 text-accent-amber" },
-  google: { label: "Google", accent: "text-accent-blue", tagBg: "bg-accent-blue/10 text-accent-blue" },
+  google: { label: "Google Gemini", accent: "text-blue-400", tagBg: "bg-blue-400/10 text-blue-400" },
 };
 
 export default function ModelList({
